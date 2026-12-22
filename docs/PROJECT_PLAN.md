@@ -1,79 +1,79 @@
 # Your Manager: Project Plan
 
-> তারিখ: 2026-12-21 · অবস্থা: Draft (design phase, এখনো code শুরু হয়নি)
+> Date: 2026-12-21 · Status: Draft (design phase, no code written yet)
 
-এই ডকুমেন্টে এতক্ষণের সব আলোচনা এক জায়গায় রাখা হলো: PC/phone monitoring, Feature Store, mobile companion, PDF reader, Money management আর Alarm management।
+This document collects everything discussed so far in one place: PC/phone monitoring, the Feature Store, the mobile companion, the PDF reader, Money management and Alarm management.
 
 ---
 
-## ১. লক্ষ্য ও মূল নীতি
+## 1. Goal and core principles
 
-**Your Manager**: একটা **local-first personal ecosystem**। PC version Rust-এ, mobile version Flutter-এ (ভেতরে Kotlin)।
+**Your Manager** is a **local-first personal ecosystem**. The PC version is written in Rust, the mobile version in Flutter (with Kotlin inside).
 
-- শুরুতে core app-এ শুধু **Monitoring** থাকবে (PC + phone)।
-- বাকি feature (Money, Alarm, PDF …) ইউজার **Feature Store** page থেকে নিজে যোগ করবে (§৩.১)।
-- নতুন version এলে ইউজার notification পাবে।
+- At first the core app contains only **Monitoring** (PC + phone).
+- Users add the other features (Money, Alarm, PDF …) themselves from the **Feature Store** page (§3.1).
+- Users get a notification when a new version is released.
 
-| নীতি | মানে |
+| Principle | Meaning |
 |---|---|
-| Local-first | সব ডেটা নিজের device-এ, SQLite-এ। কোনো cloud DB নেই। বাইরে যায় শুধু update manifest পড়ার request, ইউজারের কোনো data না |
-| হালকা | PC service: CPU < 1%, RAM < 100MB। Core install ছোট, ভারী জিনিস শুধু যে module লাগে তার সাথে আসে |
-| Modular | প্রতিটা feature আলাদা module, আলাদা DB। Feature Store থেকে যোগ/চালু/বন্ধ করা যায় |
-| নিরাপদ automation | যেটা undo করা যায় না, সেটা কখনো নিজে থেকে করবে না |
-| Privacy | Keystroke, screenshot, লুকানো tracking কখনো না |
-| সহজ ভাষা | "SMART attr 05 high" না, "হার্ডডিস্ক নষ্ট হওয়ার লক্ষণ, এখনই backup নিন" |
+| Local-first | All data stays on the user's own device, in SQLite. There is no cloud DB. The only outbound traffic is reading the update manifest and running a speed test; no user data ever leaves the device |
+| Lightweight | PC service: CPU < 1%, RAM < 100MB. The core install is small; heavy parts ship only with the module that needs them |
+| Modular | Every feature is a separate module with its own DB. It can be added, enabled or disabled from the Feature Store |
+| Safe automation | Never do anything irreversible on its own |
+| Privacy | Never record keystrokes, take screenshots or do hidden tracking |
+| Plain language | Not "SMART attr 05 high" but "Your hard disk shows signs of failing, back up now" |
 
 ---
 
-## ২. Technology Stack
+## 2. Technology stack
 
 ### PC (Rust)
 
-| কাজ | Crate / Tool |
+| Job | Crate / tool |
 |---|---|
 | Async runtime | `tokio` |
-| CPU, RAM, Disk, Network, Process | `sysinfo` |
-| Windows-এর গভীর তথ্য (Event Log, Services, Defender, Firewall) | `windows`, `wmi` |
+| CPU, RAM, disk, network, processes | `sysinfo` |
+| Deeper Windows info (Event Log, Services, Defender, Firewall) | `windows`, `wmi` |
 | Windows Service | `windows-service` |
 | SQLite | `rusqlite` (`bundled` feature) |
-| DB encryption (Money) | SQLCipher (`rusqlite`-এর `bundled-sqlcipher` feature) |
+| DB encryption (Money) | SQLCipher (`rusqlite`'s `bundled-sqlcipher` feature) |
 | Service ↔ UI IPC | `interprocess` (Named Pipe / Unix socket) |
-| Mobile API | `axum` (REST + WebSocket) অথবা `tonic` (gRPC) |
+| Mobile API | `axum` (REST + WebSocket) or `tonic` (gRPC) |
 | TLS | `rustls` |
-| Pairing crypto | `x25519-dalek` + `chacha20poly1305` (অথবা `ring`) |
-| টাকার হিসাব | `i64` (পয়সায়) অথবা `rust_decimal` |
-| Logging / Config | `tracing`, `serde` + `toml` |
+| Pairing crypto | `x25519-dalek` + `chacha20poly1305` (or `ring`) |
+| Money arithmetic | `i64` (in paisa) or `rust_decimal` |
+| Logging / config | `tracing`, `serde` + `toml` |
 | Desktop UI | **Tauri** (React/Svelte + ECharts/uPlot) |
-| PDF (PC) | Tauri-র ভেতরে `pdf.js` (সহজ পথ), অথবা `pdfium-render` |
-| Temperature / Fan | LibreHardwareMonitor sidecar (.NET helper exe) |
+| PDF (PC) | `pdf.js` inside Tauri (easy path), or `pdfium-render` |
+| Temperature / fans | LibreHardwareMonitor sidecar (.NET helper exe) |
 | S.M.A.R.T. | `smartctl` (smartmontools) sidecar |
 
 ### Mobile (Flutter + Kotlin)
 
-| কাজ | Package |
+| Job | Package |
 |---|---|
-| PC-র সাথে যোগাযোগ | `web_socket_channel` / `grpc` + `protobuf` |
+| Talking to the PC | `web_socket_channel` / `grpc` + `protobuf` |
 | QR scan | `mobile_scanner` |
 | Fingerprint / PIN | `local_auth` |
-| Secret key | `flutter_secure_storage` |
-| Graph | `fl_chart` |
-| Local DB | `drift` (encryption লাগলে `sqlcipher_flutter_libs`) |
+| Secret keys | `flutter_secure_storage` |
+| Charts | `fl_chart` |
+| Local DB | `drift` (`sqlcipher_flutter_libs` when encryption is needed) |
 | PDF | `pdfrx` |
-| Notification | `flutter_local_notifications` |
+| Notifications | `flutter_local_notifications` |
 | Shared Rust code (crypto, sync) | `flutter_rust_bridge` |
-| ফোনের নিজের monitoring, exact alarm | Kotlin platform channel (`UsageStatsManager`, `NetworkStatsManager`, `AlarmManager`, Foreground Service) |
+| Phone's own monitoring, exact alarms | Kotlin platform channel (`UsageStatsManager`, `NetworkStatsManager`, `AlarmManager`, Foreground Service) |
 
-### দুই দিকের contract
+### Contract between the two sides
 
 ```
-proto/  (অথবা JSON schema)  ← একটাই source of truth
+proto/  (or JSON schema)  ← single source of truth
    ├──► Rust   (tonic-build / prost)
    └──► Dart   (protoc-gen-dart)
 ```
 
 ---
 
-## ৩. Architecture
+## 3. Architecture
 
 ### PC
 
@@ -84,54 +84,54 @@ proto/  (অথবা JSON schema)  ← একটাই source of truth
 │ + Feature Store page      │                       │  notification, event bus,      │
 └──────────────────────────┘                       │  module manager, updater       │
                                                     └───┬─────────┬─────────┬───────┘
-┌──────────────────────────┐      Named Pipe           │ Named Pipe (প্রতি module)
+┌──────────────────────────┐      Named Pipe           │ Named Pipe (one per module)
 │ Remote Gateway (low priv) │ ◄──── Core ────►     ┌────▼─────┐ ┌─▼───────┐ ┌▼────────┐
 │ TLS, device token,        │                       │mod-monitor│ │mod-money│ │mod-alarm│ …
 │ command whitelist         │                       │ .exe      │ │ .exe    │ │ .exe    │
 └────────────▲─────────────┘                       └────┬─────┘ └─┬───────┘ └┬────────┘
-             │ LAN / Tailscale / (পরে) Relay              │         │          │
+             │ LAN / Tailscale / (later) Relay            │         │          │
      ┌───────┴────────┐                             monitor.db  money.db(enc) alarm.db
      │ Mobile (Flutter)│
-     └────────────────┘      Sidecars (শুধু mod-monitor-এর সাথে): LHM (temp/fan), smartctl
+     └────────────────┘      Sidecars (only with mod-monitor): LHM (temp/fan), smartctl
 ```
 
-কেন আলাদা process:
+Why separate processes:
 
-- **Service** admin হিসেবে চলে (temperature, S.M.A.R.T.-এর জন্য), UI বন্ধ থাকলেও চলে। নিজে কোনো feature রাখে না, শুধু module চালায় আর দেখাশোনা করে।
-- **প্রতিটা module আলাদা `.exe`**: দরকার হলে download হয়। একটা module crash করলে core বা অন্য module বন্ধ হয় না। Rust `.dll` plugin নেওয়া হয়নি, কারণ তার ABI স্থির না।
-- **UI** normal user হিসেবে চলে। Crash করলেও ডেটা সংগ্রহ থামে না। প্রতিটা module-এর UI bundle module-এর সাথে আসে, UI সেটা sidebar-এ যোগ করে।
-- **Gateway** network-এ খোলা একমাত্র অংশ, কম ক্ষমতার। Hack হলেও শুধু whitelist command পাঠাতে পারে।
+- **Service** runs as admin (needed for temperature and S.M.A.R.T.) and keeps running when the UI is closed. It holds no features itself; it only runs and supervises modules.
+- **Each module is its own `.exe`**, downloaded when needed. If one module crashes, the core and the other modules keep running. Rust `.dll` plugins were rejected because Rust has no stable ABI.
+- **UI** runs as a normal user. If it crashes, data collection does not stop. Each module ships its own UI bundle, which the UI adds to the sidebar.
+- **Gateway** is the only part exposed to the network, and it has low privileges. Even if it is hacked, it can only send whitelisted commands.
 
 ### Mobile
 
-**শুধু Android।** iOS করা হবে না।
+**Android only.** There will be no iOS version.
 
-একটাই Flutter app। Base app-এ শুধু core + Monitoring থাকে। বাকি module **Play Feature Delivery** দিয়ে Store page থেকে চাইলে তবেই download হয়, তখনই app-এর size বাড়ে।
+One Flutter app. The base app contains only the core + Monitoring. Other modules are downloaded through **Play Feature Delivery** only when the user asks for them from the Store page; the app size grows only then.
 
 ```
-Base app (Play Store থেকে install)
- ├─ "This Phone"     ← নিজের monitoring (Kotlin plugin)
- ├─ "My PCs"         ← companion: pairing, live dashboard, alert, control
- └─ Feature Store    ← module download/সরানো, নতুন version-এর খবর
+Base app (installed from Play Store)
+ ├─ "This Phone"     ← the phone's own monitoring (Kotlin plugin)
+ ├─ "My PCs"         ← companion: pairing, live dashboard, alerts, control
+ └─ Feature Store    ← download/remove modules, new-version news
 
-On-demand feature module (চাইলে download)
- ├─ Money            ← নিজের local DB (SQLCipher) + PC-র সাথে sync
+On-demand feature modules (downloaded when requested)
+ ├─ Money            ← own local DB (SQLCipher) + sync with PC
  ├─ Alarm            ← local DB + sync, AlarmManager
- └─ PDF              ← PDFium (pdfrx), শুধু bookmark/শেষ পাতা sync
+ └─ PDF              ← PDFium (pdfrx), only bookmarks/last page synced
 ```
 
-কীভাবে:
+How:
 
-- Dart code আর asset: Flutter **deferred components** (`loadLibrary()`)।
-- Native অংশ (PDFium, SQLCipher, Kotlin code): Kotlin-এ Android **dynamic feature module**, `SplitInstallManager` দিয়ে install, তারপর `SplitCompat` + `System.loadLibrary`।
-- Flutter plugin deferred component-এ রাখা যায় না। তাই module-এর native কাজ নিজের Kotlin platform channel দিয়ে হবে, তৃতীয় পক্ষের plugin base-এ গেলে size বাড়বে। কোন plugin base-এ যাবে, সেটা প্রতিটা module-এর spec-এ ঠিক হবে।
-- শর্ত: শুধু Play Store থেকে install করা app-এ কাজ করে। সরাসরি APK দিলে চলবে না। Local test-এ `bundletool` (`--local-testing`) লাগবে।
+- Dart code and assets: Flutter **deferred components** (`loadLibrary()`).
+- Native parts (PDFium, SQLCipher, Kotlin code): an Android **dynamic feature module** in Kotlin, installed with `SplitInstallManager`, then `SplitCompat` + `System.loadLibrary`.
+- Flutter plugins cannot live inside a deferred component. So a module's native work goes through its own Kotlin platform channel; any third-party plugin ends up in the base app and adds to its size. Each module's spec decides which plugins go into the base.
+- Constraint: this only works for apps installed from the Play Store, not a sideloaded APK. Local testing needs `bundletool` (`--local-testing`).
 
-### ৩.১ Feature Store ও Update
+### 3.1 Feature Store and updates
 
-**কী করে:** কোন feature আছে দেখায়, যোগ/চালু/বন্ধ করতে দেয়, আর নতুন version এলে notification দেয়।
+**What it does:** shows which features exist, lets the user add/enable/disable them, and sends a notification when a new version is out.
 
-**Manifest:** একটা static `manifest.json` (GitHub Releases-এ, পরে নিজের server-এ)। App শুধু এটা পড়ে, ইউজারের কোনো data পাঠায় না।
+**Manifest:** a static `manifest.json` (on GitHub Releases, later on our own server). The app only reads it and sends no user data.
 
 ```json
 {
@@ -143,7 +143,7 @@ On-demand feature module (চাইলে download)
       "version": "1.2.0",
       "min_core": "1.2.0",
       "pc": { "url": "https://.../mod-money-1.2.0.zip", "sha256": "...", "size": 4200000 },
-      "notes": "Budget যোগ হলো"
+      "notes": "Added budgets"
     }
   ]
 }
@@ -151,267 +151,286 @@ On-demand feature module (চাইলে download)
 
 | | PC | Android |
 |---|---|---|
-| Feature যোগ | Store থেকে module zip download → sha256 + signature যাচাই → `modules/` ফোল্ডারে রাখা → core চালু করে | Store page থেকে `SplitInstallManager` দিয়ে feature module download (Play Store থেকে), তারপর চালু |
-| Feature সরানো | Module বন্ধ → ফাইল মোছা (DB থাকে) | `deferredUninstall` (Play পরে মুছে দেয়, DB থাকে) |
-| Update খোঁজা | দিনে একবার manifest পড়ে | Play Store in-app update API + manifest (notes দেখাতে) |
-| Notification | Tray toast: "Money v1.2 এসেছে" | Local notification |
-| Update বসানো | ইউজার "Update" চাপলে, module বন্ধ → নতুন বসানো → চালু। ব্যর্থ হলে আগেরটায় ফেরত | Play Store দিয়ে পুরো app update; install করা feature module-ও সাথে update হয় |
+| Add a feature | Download the module zip from the Store → verify sha256 + signature → place it in `modules/` → core starts it | Download the feature module from the Store page via `SplitInstallManager` (from Play Store), then enable it |
+| Remove a feature | Stop the module → delete its files (DB is kept) | `deferredUninstall` (Play removes it later, DB is kept) |
+| Check for updates | Reads the manifest once a day | Play Store in-app update API + manifest (to show notes) |
+| Notification | Tray toast: "Money v1.2 is available" | Local notification |
+| Install an update | When the user presses "Update": stop module → install new version → start. Roll back to the previous version on failure | Whole-app update through Play Store; installed feature modules update with it |
 
-**নিয়ম:**
-- কোনো update নিজে থেকে বসবে না। শুধু খবর দেবে, ইউজার চাপলে বসবে।
-- Module zip signed থাকবে। Signature না মিললে বসবে না।
-- Module-এর `min_core` core-এর version-এর চেয়ে বেশি হলে আগে core update চাইবে।
-- Module সরালে তার DB মুছবে না। আলাদা করে "data-ও মুছুন" বললে তবেই মুছবে (confirm সহ)।
-- Internet না থাকলে Store শুধু install করা module দেখাবে। বাকি সব আগের মতো চলবে।
+**Rules:**
+
+- No update ever installs by itself. It only notifies; it installs when the user presses the button.
+- Module zips are signed. If the signature does not match, it is not installed.
+- If a module's `min_core` is higher than the core's version, the core must be updated first.
+- Removing a module does not delete its DB. The data is deleted only if the user separately chooses "also delete data" (with confirmation).
+- Without internet, the Store shows only installed modules. Everything else keeps working as before.
 
 ---
 
-## ৪. Repo গঠন (প্রস্তাবিত monorepo)
+## 4. Repo layout (proposed monorepo)
 
 ```
 your-manager/
-├── docs/                  ← এই plan, specs, decisions
+├── docs/                  ← this plan, specs, decisions
 ├── proto/                 ← API contract
 ├── pc/                    ← Cargo workspace
 │   ├── crates/
 │   │   ├── core/          ← settings, scheduler, notification, event bus, sync engine
 │   │   ├── storage/       ← SQLite helpers, migration, retention
-│   │   ├── crypto/        ← pairing, encryption, module signature (mobile-এও flutter_rust_bridge দিয়ে)
-│   │   ├── module-sdk/    ← module ↔ core IPC contract, প্রতিটা module এটা ব্যবহার করে
-│   │   ├── mod-monitor/   ← আলাদা binary
-│   │   ├── mod-alarm/     ← আলাদা binary
-│   │   ├── mod-money/     ← আলাদা binary
-│   │   ├── mod-pdf/       ← আলাদা binary
-│   │   ├── service/       ← মূল binary (Windows Service): module manager, updater
+│   │   ├── crypto/        ← pairing, encryption, module signatures (also on mobile via flutter_rust_bridge)
+│   │   ├── module-sdk/    ← module ↔ core IPC contract, used by every module
+│   │   ├── mod-monitor/   ← separate binary
+│   │   ├── mod-alarm/     ← separate binary
+│   │   ├── mod-money/     ← separate binary
+│   │   ├── mod-pdf/       ← separate binary
+│   │   ├── service/       ← main binary (Windows Service): module manager, updater
 │   │   └── gateway/       ← mobile API binary
-│   ├── sidecars/          ← LHM helper, smartctl wrapper (mod-monitor-এর সাথে যায়)
-│   └── ui/                ← Tauri app (shell + Feature Store; module UI আলাদা bundle)
-├── release/               ← manifest.json বানানো আর module zip sign করার script
-└── mobile/                ← একটাই Flutter app, শুধু Android (base + প্রতি module একটা dynamic feature module)
+│   ├── sidecars/          ← LHM helper, smartctl wrapper (ship with mod-monitor)
+│   └── ui/                ← Tauri app (shell + Feature Store; module UIs are separate bundles)
+├── release/               ← scripts to build manifest.json and sign module zips
+└── mobile/                ← one Flutter app, Android only (base + one dynamic feature module per module)
 ```
 
-- **PC:** প্রতিটা module আলাদা zip হিসেবে release হয় (`.exe` + UI bundle + দরকারি sidecar)। Core installer-এ শুধু service, UI shell আর gateway থাকে।
-- **Mobile:** AAB হিসেবে Play Store-এ release। Base-এ core + Monitoring, প্রতিটা module আলাদা on-demand feature module।
+- **PC:** each module is released as its own zip (`.exe` + UI bundle + any sidecars it needs). The core installer contains only the service, the UI shell and the gateway.
+- **Mobile:** released to the Play Store as an AAB. The base holds the core + Monitoring; every other module is a separate on-demand feature module.
 
 ---
 
-## ৫. Module: PC Monitor
+## 5. Module: PC Monitor
 
-### ৫.১ কী মনিটর করবে
+### 5.1 What it monitors
 
-🟢 = MVP · 🟡 = ২য় ধাপ · 🔵 = পরে
+🟢 = MVP · 🟡 = second stage · 🔵 = later
 
-**Live (Dashboard)**
-- 🟢 CPU usage (মোট + core), clock, temperature
+**Live (dashboard)**
+
+- 🟢 CPU usage (total + per core), clock speed, temperature
 - 🟢 RAM (used/free/cached)
-- 🟢 Disk space (প্রতি drive), read/write speed
+- 🟢 Disk space (per drive), read/write speed
 - 🟢 Network upload/download
-- 🟡 GPU usage, VRAM, temperature · Fan RPM · Battery health/cycle · Ping
-- 🔵 Power (watt), motherboard voltage
+- 🟡 GPU usage, VRAM, temperature · Fan RPM · Battery health/cycles · Ping
+- 🔵 Power (watts), motherboard voltages
 
-**Process ও System**
-- 🟢 Process তালিকা (sort), confirm করে kill
-- 🟡 Not responding ধরা · app-ভিত্তিক network খরচ · Startup manager · Services start/stop
-- 🟡 Crash/BSOD log সহজ ভাষায় · Event Log error · Restart reminder (uptime > ৭ দিন)
-- 🔵 Memory leak সন্দেহ · Health Score (০–১০০) · "পিসি কেন স্লো?" এক ক্লিক diagnosis
+**Network and router**
+
+- 🟡 Internet speed test (download, upload, ping, jitter): on demand or on a schedule (e.g. once a day). Uses Cloudflare speed test or M-Lab NDT7 servers. Results go to `speed_tests`, with a history graph. Never runs automatically on a metered connection
+- 🟡 Router info: default gateway IP, the router's MAC address and maker (from the MAC's OUI, using an offline list), model name if UPnP/SSDP is enabled; on WiFi also SSID, signal strength, band (2.4/5/6 GHz) and link speed (Windows WLAN API)
+- 🟡 Number of devices on the network: ARP/ping scan of the local subnet, listing each device (IP, MAC, maker, hostname when available) with when it was first and last seen. This counts devices, not people (one person's phone + laptop = 2). The user can name each device
+- 🔵 Alert when a new, unknown device joins the network
+- Limit: without the router's admin login there is no way to read the router's own client list or other devices' data usage. The app will never ask for the router password or log in to the router
+
+**Processes and system**
+
+- 🟢 Process list (sortable), kill a process after confirmation
+- 🟡 Detect "Not responding" apps · Network usage per app · Startup manager · Start/stop services
+- 🟡 Crash/BSOD logs in plain language · Event Log errors · Restart reminder (uptime > 7 days)
+- 🔵 Suspected memory leaks · Health Score (0–100) · One-click "Why is my PC slow?" diagnosis
 
 **Disk**
-- 🟡 S.M.A.R.T. দিনে একবার · Temp/junk cleanup · বড় ফাইল খোঁজা (শুধু দেখাবে)
-- 🔵 Duplicate file · SSD wear/আয়ু
+
+- 🟡 Daily S.M.A.R.T. check · Temp/junk cleanup · Find large files (shown only)
+- 🔵 Duplicate files · SSD wear/remaining life
 
 **Security**
-- 🟡 Defender/Firewall status · Pending update · USB log · Failed login alert
-- 🔵 নতুন startup/service alert · Open port · অস্বাভাবিক upload
+
+- 🟡 Defender/Firewall status · Pending updates · USB log · Failed login alerts
+- 🔵 Alert on new startup apps/services · Open ports · Unusual upload activity
 
 **Inventory**
-- 🟡 Installed software + version
-- 🔵 Outdated software · Driver · Hardware inventory
 
-### ৫.২ Alert ও automation
+- 🟡 Installed software + versions
+- 🔵 Outdated software · Drivers · Hardware inventory
 
-| নিজে থেকে করবে | জিজ্ঞেস করে করবে | কখনো না |
+### 5.2 Alerts and automation
+
+| Does on its own | Asks first | Never |
 |---|---|---|
-| Threshold alert, toast, tray রং | Process kill | ইউজারের ফাইল delete |
-| Temp cleanup (schedule) | Startup app disable | Registry বদল |
-| S.M.A.R.T. check | Driver/software update | |
-| Daily/weekly report | বড় ফাইল delete | |
+| Threshold alerts, toasts, tray colour | Kill a process | Delete user files |
+| Temp cleanup (scheduled) | Disable a startup app | Edit the registry |
+| S.M.A.R.T. check | Driver/software updates | |
+| Daily/weekly report | Delete large files | |
 | Scheduled backup | | |
-| জরুরি service restart | | |
+| Restart a critical service | | |
 | Log rotation, DB retention | | |
 
-Default threshold: CPU temp > 90°C, RAM > 85%, disk free < 10%, fan 0 RPM + temp বেশি।
-Rule engine-এ থাকবে: metric, operator, value, **কতক্ষণ ধরে** (spike-এ alert না দিতে), cooldown, quiet hours।
+Default thresholds: CPU temp > 90°C, RAM > 85%, disk free < 10%, fan at 0 RPM while temperature is high.
+The rule engine holds: metric, operator, value, **for how long** (so spikes don't trigger alerts), cooldown, quiet hours.
 
-### ৫.৩ DB: `monitor.db`
+### 5.3 DB: `monitor.db`
 
-| টেবিল | কী রাখবে | কতদিন |
+| Table | Contents | Kept for |
 |---|---|---|
-| `metrics_raw` | ts, metric, value (৫ সেকেন্ড পরপর) | ২৪ ঘণ্টা |
-| `metrics_minute` | avg/min/max | ৩০ দিন |
-| `metrics_hour` | avg/min/max | ১ বছর |
-| `events` | crash, alert, USB, login fail | ৯০ দিন |
-| `disk_health` | S.M.A.R.T. snapshot (দিনে ১) | ১ বছর |
-| `process_snapshot` | top process (মিনিটে ১) | ৭ দিন |
-| `alert_rules` | ইউজারের rule | স্থায়ী |
+| `metrics_raw` | ts, metric, value (every 5 seconds) | 24 hours |
+| `metrics_minute` | avg/min/max | 30 days |
+| `metrics_hour` | avg/min/max | 1 year |
+| `events` | crashes, alerts, USB, failed logins | 90 days |
+| `disk_health` | S.M.A.R.T. snapshot (once a day) | 1 year |
+| `process_snapshot` | top processes (once a minute) | 7 days |
+| `speed_tests` | ts, download, upload, ping, jitter, server | 1 year |
+| `network_devices` | mac, ip, vendor, hostname, user-given name, first_seen, last_seen | Permanent (user can delete) |
+| `alert_rules` | user's rules | Permanent |
 
-- `PRAGMA journal_mode=WAL`, কয়েক সেকেন্ডের ডেটা এক transaction-এ batch insert।
-- রাতের job: raw → minute → hour rollup, পুরনো ডেটা মোছা, মাঝে মাঝে `VACUUM`। লক্ষ্য: DB ১০০–২০০MB-এর মধ্যে।
-- `metric` কলামে string না রেখে ছোট `metric_id` (lookup টেবিল) রাখলে DB অনেক ছোট হবে।
+- `PRAGMA journal_mode=WAL`; batch-insert a few seconds of data in one transaction.
+- Nightly job: raw → minute → hour rollup, delete old data, occasional `VACUUM`. Target: DB stays within 100–200MB.
+- Storing a small `metric_id` (lookup table) instead of a string in the `metric` column makes the DB much smaller.
 
 ---
 
-## ৬. Module: Alarm
+## 6. Module: Alarm
 
-**Feature:** একবারের alarm, repeat (প্রতিদিন/নির্দিষ্ট বার), snooze, note সহ reminder, নামাজের সময়ের reminder (অবস্থান ধরে হিসাব, offline-এ চলে), Money-র সাথে link ("ভাড়া দেওয়ার দিন"), Monitor থেকে trigger ("disk ভরে যাচ্ছে, কাল পরিষ্কারের reminder দিই?")।
+**Features:** one-time alarms, repeats (daily/specific days), snooze, reminders with notes, prayer-time reminders (calculated from location, works offline), links to Money ("rent due day"), triggers from Monitor ("disk is filling up, remind you to clean it tomorrow?").
 
 | | PC | Android |
 |---|---|---|
-| কীভাবে | Service scheduler → toast + শব্দ | `AlarmManager.setAlarmClock()` (Kotlin) |
-| সমস্যা | PC sleep থাকলে বাজবে না (wake timer অনির্ভরযোগ্য) | Android 12+ এ exact alarm permission; Xiaomi/Oppo battery saver alarm মেরে দেয় |
+| How | Service scheduler → toast + sound | `AlarmManager.setAlarmClock()` (Kotlin) |
+| Problems | Won't ring while the PC sleeps (wake timers are unreliable) | Android 12+ needs the exact-alarm permission; Xiaomi/Oppo battery savers kill alarms |
 
-**নিয়ম:** একই alarm PC আর ফোন দুই জায়গায় বাজবে কিনা, সেটা alarm-প্রতি সেটিং (`ring_on: pc | phone | both`)। Default: phone।
+**Rule:** whether an alarm rings on the PC, the phone or both is a per-alarm setting (`ring_on: pc | phone | both`). Default: phone.
 
-**DB `alarm.db`:** `alarms` (uuid, title, time, repeat_rule, ring_on, enabled, + sync কলাম), `alarm_history`।
-
----
-
-## ৭. Module: Money
-
-**Feature:**
-- 🟢 আয়-ব্যয় entry, category, একাধিক account (Cash, bKash, Nagad, Bank)
-- 🟢 মাসিক report আর graph
-- 🟡 Budget, ধার দেওয়া/নেওয়ার হিসাব, recurring খরচ (ভাড়া, বিল), CSV export
-- 🔵 SMS থেকে bKash/Nagad লেনদেন পড়া (Android, ইউজারের অনুমতিতে)
-
-**বাধ্যতামূলক:**
-- টাকা `i64` পয়সায় (১২৫.৫০ → `12550`)। কখনো `f64` না।
-- `money.db` SQLCipher দিয়ে encrypted। App/module খুলতে PIN বা fingerprint।
-- Account transfer দুইটা entry হিসেবে রাখবে (এক account থেকে বের, অন্যটায় ঢোকা), যাতে balance সবসময় মেলে।
-
-**DB `money.db`:** `accounts`, `categories`, `transactions`, `budgets`, `debts`, `recurring_rules`, সবগুলোতে sync কলাম।
+**DB `alarm.db`:** `alarms` (uuid, title, time, repeat_rule, ring_on, enabled, + sync columns), `alarm_history`.
 
 ---
 
-## ৮. Module: PDF Reader
+## 7. Module: Money
 
-**Feature:** পড়া, zoom, search, bookmark, শেষ পড়ার পাতা মনে রাখা, highlight/annotation, dark mode, recent files।
+**Features:**
 
-- PC: Tauri-র ভেতরে `pdf.js` (সবচেয়ে সহজ)। Mobile: `pdfrx`।
-- ⚠️ `mupdf` AGPL: app বিক্রি করলে source খুলতে হবে। PDFium (BSD) / pdf.js (Apache-2.0) নিরাপদ।
-- Annotation মূল PDF-এ না লিখে `pdf.db`-তে রাখবে, ফাইল অক্ষত থাকবে। ফাইল চেনা যাবে content hash দিয়ে (path বদলালেও)।
-- Sync: শুধু bookmark, annotation আর শেষ পাতা। পুরো ফাইল না।
+- 🟢 Income/expense entries, categories, multiple accounts (Cash, bKash, Nagad, Bank)
+- 🟢 Monthly reports and charts
+- 🟡 Budgets, lending/borrowing records, recurring expenses (rent, bills), CSV export
+- 🔵 Read bKash/Nagad transactions from SMS (Android, with the user's permission)
+
+**Mandatory:**
+
+- Money is stored as `i64` in paisa (125.50 → `12550`). Never `f64`.
+- `money.db` is encrypted with SQLCipher. Opening the app/module needs a PIN or fingerprint.
+- An account transfer is stored as two entries (out of one account, into the other) so balances always match.
+
+**DB `money.db`:** `accounts`, `categories`, `transactions`, `budgets`, `debts`, `recurring_rules`, all with sync columns.
 
 ---
 
-## ৯. Mobile ↔ PC: Connection, Pairing, Sync
+## 8. Module: PDF Reader
 
-### ৯.১ Connection (ক্রম অনুযায়ী)
+**Features:** reading, zoom, search, bookmarks, remembering the last page read, highlights/annotations, dark mode, recent files.
 
-| ধাপ | পদ্ধতি | কেন |
+- PC: `pdf.js` inside Tauri (simplest). Mobile: `pdfrx`.
+- ⚠️ `mupdf` is AGPL: selling the app would mean opening the source. PDFium (BSD) / pdf.js (Apache-2.0) are safe.
+- Annotations are stored in `pdf.db`, not written into the PDF, so the file stays untouched. Files are identified by content hash (works even if the path changes).
+- Sync: only bookmarks, annotations and the last page. Never the whole file.
+
+---
+
+## 9. Mobile ↔ PC: connection, pairing, sync
+
+### 9.1 Connection (in order)
+
+| Step | Method | Why |
 |---|---|---|
-| ১ | একই WiFi (LAN), mDNS দিয়ে PC খোঁজা | সহজ, কোনো server লাগে না |
-| ২ | Tailscale / WireGuard | CGNAT থাকলেও বাইরে থেকে চলে, DB local থাকে |
-| ৩ (product হলে) | নিজের relay server, end-to-end encrypted | ইউজারের setup লাগে না, push সহজ |
-| ❌ | Router port forwarding | CGNAT-এ চলে না, আর পুরো internet থেকে attack আসে |
+| 1 | Same WiFi (LAN), find the PC with mDNS | Simple, no server needed |
+| 2 | Tailscale / WireGuard | Works from outside even behind CGNAT; DB stays local |
+| 3 (if it becomes a product) | Own relay server, end-to-end encrypted | No setup for the user, push is easy |
+| ❌ | Router port forwarding | Doesn't work behind CGNAT, and opens the PC to attacks from the whole internet |
 
-### ৯.২ Security
+### 9.2 Security
 
-- **QR pairing:** PC QR দেখায় (gateway address + একবারের code + PC public key) → ফোন scan করে → X25519 key exchange → দুই পাশে device key।
-- সব যোগাযোগ TLS, LAN-এর ভেতরেও। PC-র certificate pairing-এর সময় pin করা হবে।
-- প্রতি device আলাদা token, PC থেকে revoke করা যায়।
-- Command whitelist। Shell command চালানোর কোনো পথ থাকবে না।
-- Permission level: **দেখা** (stats, alert) → **হালকা কাজ** (cleanup, process kill) → **বিপজ্জনক** (shutdown, restart, service stop: ফোনে PIN/fingerprint লাগবে)।
-- Rate limit, আর `audit_log` টেবিলে কোন device কখন কী করল।
+- **QR pairing:** the PC shows a QR code (gateway address + one-time code + PC public key) → the phone scans it → X25519 key exchange → device keys on both sides.
+- All traffic uses TLS, even inside the LAN. The PC's certificate is pinned during pairing.
+- Each device gets its own token, revocable from the PC.
+- Command whitelist. There is no way to run shell commands.
+- Permission levels: **view** (stats, alerts) → **light actions** (cleanup, process kill) → **dangerous** (shutdown, restart, service stop: needs PIN/fingerprint on the phone).
+- Rate limiting, and an `audit_log` table recording which device did what and when.
 
-### ৯.৩ Sync (Money, Alarm, PDF metadata)
+### 9.3 Sync (Money, Alarm, PDF metadata)
 
-প্রতিটা sync হওয়া টেবিলে থাকবে:
+Every synced table has:
 
 ```sql
-id          TEXT PRIMARY KEY,   -- UUIDv7 (auto-increment না)
+id          TEXT PRIMARY KEY,   -- UUIDv7 (not auto-increment)
 updated_at  INTEGER NOT NULL,   -- ms
 device_id   TEXT NOT NULL,
 deleted     INTEGER NOT NULL DEFAULT 0,  -- soft delete
 version     INTEGER NOT NULL DEFAULT 1
 ```
 
-- প্রতিটা device একটা `change_log` রাখবে। Sync-এ শুধু "শেষ sync-এর পরের পরিবর্তন" যাবে।
-- Conflict: শুরুতে **last-write-wins** (row-level)। Money-তে পরে field-level merge ভাবা যায়।
-- দুই device-এর ঘড়ি আলাদা হতে পারে, তাই sync-এর সময় clock offset মেপে নেবে (অথবা hybrid logical clock)।
-- Sync engine Rust-এ একবার লিখে `flutter_rust_bridge` দিয়ে ফোনেও চালাবে।
+- Each device keeps a `change_log`. A sync sends only the changes since the last sync.
+- Conflicts: **last-write-wins** (row level) to start with. Field-level merge for Money can be considered later.
+- The two devices' clocks may differ, so the clock offset is measured during sync (or a hybrid logical clock is used).
+- The sync engine is written once in Rust and runs on the phone via `flutter_rust_bridge`.
 
-### ৯.৪ Push notification
+### 9.4 Push notifications
 
-App বন্ধ থাকলে alert: শুরুতে **Telegram bot বা ntfy** (PC থেকে সরাসরি)। Relay বানালে FCM।
+Alerts when the app is closed: start with a **Telegram bot or ntfy** (sent directly from the PC). FCM if a relay is built.
 
 ---
 
-## ১০. Mobile: "This Phone" monitoring
+## 10. Mobile: "This Phone" monitoring
 
-| বিষয় | Android |
+| Item | Android |
 |---|---|
 | Battery level/temperature | ✅ |
 | RAM, storage | ✅ |
-| পুরো সিস্টেমের CPU usage | ❌ (Android 8+ এ বন্ধ) |
-| অন্য app-এর usage time | ✅ Usage Access দিলে |
-| App-ভিত্তিক network | ✅ permission দিলে |
+| System-wide CPU usage | ❌ (blocked since Android 8) |
+| Other apps' usage time | ✅ with Usage Access |
+| Network usage per app | ✅ with permission |
 | Process kill | ❌ |
-| সবসময় background-এ চলা | ⚠️ Foreground service |
+| Always running in the background | ⚠️ Foreground service |
 
-তাই এটা PC-র মতো শক্তিশালী হবে না। ফোনের ডেটা ফোনের নিজের SQLite-এ।
+So it will not be as powerful as the PC version. The phone's data stays in the phone's own SQLite.
 
 ---
 
-## ১১. Roadmap
+## 11. Roadmap
 
-প্রতিটা ধাপ শেষে release, তারপর পরেরটা।
+Each phase ends with a release before the next one starts.
 
-| ধাপ | কী হবে | শেষ হলে যা পাবেন |
+| Phase | What happens | What you get |
 |---|---|---|
-| **0. Foundation** | Monorepo, Cargo workspace, `core` + `storage` + `module-sdk`, module manager (module চালানো/বন্ধ), manifest format + signing script, CI, logging | খালি কিন্তু চলার মতো skeleton, যেটা module চালাতে পারে |
-| **1. Monitor MVP (PC) + Feature Store (PC)** | Collector (CPU/RAM/Disk/Net/Temp) → SQLite, Windows Service, Tauri dashboard, tray, threshold alert, history graph, retention job। Store page, manifest পড়া, update notification | ব্যবহারযোগ্য PC monitor, আর update-এর খবর |
-| **2. This Phone (Android) + mobile Store** | Flutter app (AAB), Kotlin plugin দিয়ে ফোনের monitoring, Feature Store page + Play Feature Delivery-র কাঠামো (deferred component + dynamic feature module), update notification | ফোনের নিজের monitoring |
-| **3. Mobile companion** | Gateway (LAN, read-only), QR pairing, ফোনে PC dashboard, Telegram/ntfy alert | ফোন থেকে PC দেখা |
-| **4. Monitor v2** | S.M.A.R.T., cleanup, startup manager, crash log, report, CSV | পূর্ণ PC monitor |
-| **5. Alarm** | প্রথম Store থেকে যোগ করা module। PC module download + Android-এ on-demand feature module, নামাজের সময় | Store দিয়ে প্রথম নতুন feature |
-| **6. Sync + Money** | Sync engine, Money (PC + mobile, encrypted), Alarm sync | দুই device-এ টাকার হিসাব |
-| **7. PDF** | PC + mobile reader, bookmark/annotation sync | আরেকটা module |
-| **8. Remote control** | PIN সহ command, audit log, Tailscale, Wake-on-LAN | বাইরে থেকে নিয়ন্ত্রণ |
-| **9. Product** (ঐচ্ছিক) | Relay, FCM, Windows code signing, installer polish | বিক্রির উপযোগী |
+| **0. Foundation** | Monorepo, Cargo workspace, `core` + `storage` + `module-sdk`, module manager (start/stop modules), manifest format + signing script, CI, logging | An empty but working skeleton that can run modules |
+| **1. Monitor MVP (PC) + Feature Store (PC)** | Collectors (CPU/RAM/Disk/Net/Temp) → SQLite, Windows Service, Tauri dashboard, tray, threshold alerts, history graphs, retention job. Store page, manifest reading, update notifications | A usable PC monitor, plus update news |
+| **2. This Phone (Android) + mobile Store** | Flutter app (AAB), phone monitoring via Kotlin plugin, Feature Store page + Play Feature Delivery scaffolding (deferred components + dynamic feature modules), update notifications | The phone's own monitoring |
+| **3. Mobile companion** | Gateway (LAN, read-only), QR pairing, PC dashboard on the phone, Telegram/ntfy alerts | View the PC from the phone |
+| **4. Monitor v2** | S.M.A.R.T., cleanup, startup manager, crash logs, reports, CSV | A complete PC monitor |
+| **5. Alarm** | First module added through the Store. PC module download + Android on-demand feature module, prayer times | First new feature via the Store |
+| **6. Sync + Money** | Sync engine, Money (PC + mobile, encrypted), Alarm sync | Money tracking across two devices |
+| **7. PDF** | PC + mobile reader, bookmark/annotation sync | Another module |
+| **8. Remote control** | Commands with PIN, audit log, Tailscale, Wake-on-LAN | Control from outside |
+| **9. Product** (optional) | Relay, FCM, Windows code signing, installer polish | Ready to sell |
 
 ---
 
-## ১২. বড় ঝুঁকি ও challenge
+## 12. Major risks and challenges
 
-| ঝুঁকি | কেন | সমাধান |
+| Risk | Why | Mitigation |
 |---|---|---|
-| Windows-এ CPU temperature | Kernel driver লাগে, Rust-এ ভালো library নেই | LibreHardwareMonitor sidecar (MPL-2.0)। ⚠️ পুরনো WinRing0 driver-কে Defender "vulnerable driver" হিসেবে ধরে, তাই নতুন driver-ওয়ালা LHM version ব্যবহার করবেন। Temp না পেলে UI-তে "পাওয়া যাচ্ছে না" দেখাবে, crash করবে না |
-| Scope অনেক বড় | চার module + দুই platform | ধাপ ধরে release, একসাথে একটার বেশি module না |
-| Sync conflict | দুই জায়গায় লেখা | UUID + soft delete + LWW, শুরু থেকেই schema-তে |
-| Android OEM battery saver | Alarm আর background কাজ মেরে দেয় | `setAlarmClock()`, ইউজারকে battery optimization বন্ধ করার guide |
-| App নিজেই hack হলে | Admin service + network | Gateway আলাদা, whitelist, TLS, code signing |
-| License | mupdf AGPL, LHM MPL | PDFium/pdf.js, LHM-এর শর্ত মানা |
-| Admin permission | Service install-এ UAC | Installer একবার admin চায়, তারপর UI normal user |
-| ভুয়া/বদলানো module | Admin service download করা `.exe` চালায় | Module zip নিজের key দিয়ে sign, public key core-এ বসানো; sha256 + signature না মিললে বসবে না; শুধু HTTPS |
-| Android on-demand module জটিল | Flutter plugin deferred component-এ যায় না; শুধু Play Store install-এ চলে | Module-এর native কাজ নিজের Kotlin channel-এ; `bundletool --local-testing` দিয়ে test; Play internal testing track |
-| Core ↔ module version না মেলা | আলাদা আলাদা release | `module-sdk`-এ IPC version, manifest-এ `min_core`; না মিললে module চালু হবে না, Store-এ কারণ দেখাবে |
+| CPU temperature on Windows | Needs a kernel driver; no good Rust library | LibreHardwareMonitor sidecar (MPL-2.0). ⚠️ Defender flags the old WinRing0 driver as a "vulnerable driver", so use an LHM version with the newer driver. If temperature is unavailable, the UI shows "not available" instead of crashing |
+| Scope is very large | Four modules + two platforms | Release phase by phase; never more than one module at a time |
+| Sync conflicts | Writes on two devices | UUID + soft delete + LWW, in the schema from day one |
+| Android OEM battery savers | Kill alarms and background work | `setAlarmClock()`, plus a guide for the user to turn off battery optimization |
+| The app itself gets hacked | Admin service + network | Separate gateway, whitelist, TLS, code signing |
+| Licensing | mupdf is AGPL, LHM is MPL | Use PDFium/pdf.js, follow LHM's terms |
+| Admin permission | Service install triggers UAC | Installer asks for admin once; the UI then runs as a normal user |
+| Fake/tampered modules | The admin service runs downloaded `.exe` files | Sign module zips with our own key, embed the public key in the core; don't install if sha256 + signature don't match; HTTPS only |
+| Android on-demand modules are complex | Flutter plugins can't go into deferred components; only works with Play Store installs | Module native work via its own Kotlin channel; test with `bundletool --local-testing`; Play internal testing track |
+| Core ↔ module version mismatch | Separate releases | IPC version in `module-sdk`, `min_core` in the manifest; on mismatch the module won't start and the Store shows why |
 
 ---
 
-## ১৩. সিদ্ধান্ত
+## 13. Decisions
 
-### ঠিক হয়েছে (2026-12-21)
+### Decided (2026-12-21)
 
-- Ecosystem: core app-এ শুরুতে শুধু Monitoring, বাকি feature Feature Store থেকে যোগ হবে।
-- PC: প্রতিটা module আলাদা binary, Store থেকে download হয়।
-- Mobile: শুধু Android, iOS না। একটাই app; module Play Feature Delivery দিয়ে চাইলে তবেই download হয়, তখনই size বাড়ে।
-- Data সম্পূর্ণ local। বাইরে শুধু update manifest পড়া হয়।
-- Update নিজে থেকে বসবে না, শুধু notification দেবে।
+- Ecosystem: the core app starts with Monitoring only; other features are added from the Feature Store.
+- PC: each module is a separate binary, downloaded from the Store.
+- Mobile: Android only, no iOS. One app; modules are downloaded through Play Feature Delivery only when requested, and only then does the size grow.
+- Data is fully local. The only outbound traffic is reading the update manifest and running speed tests.
+- Updates never install by themselves; they only send a notification.
+- All plans and specs are written in English (2026-12-22).
 
-### এখনো বাকি
+### Still open
 
-1. **PC target:** শুধু Windows, নাকি Linux/Mac-ও? (এতে sidecar আর service অংশ বদলায়)
-2. **Desktop UI framework:** Tauri-র ভেতরে React নাকি Svelte?
-3. **Mobile API:** REST + WebSocket (`axum`, debug সহজ) নাকি gRPC (`tonic`, typed)? প্রস্তাব: `axum` + JSON দিয়ে শুরু।
-4. **লক্ষ্য:** নিজের ব্যবহার, নাকি পরে product হিসেবে বিক্রি? (relay, license, code signing এর ওপর নির্ভর করে)
-5. **ভাষা:** UI-তে বাংলা + English দুটোই প্রথম থেকে?
+1. **PC target:** Windows only, or Linux/Mac too? (This changes the sidecar and service parts.)
+2. **Desktop UI framework:** React or Svelte inside Tauri?
+3. **Mobile API:** REST + WebSocket (`axum`, easy to debug) or gRPC (`tonic`, typed)? Suggestion: start with `axum` + JSON.
+4. **Goal:** personal use, or sell it as a product later? (Affects the relay, licensing and code signing.)
+5. **Language:** Bengali + English in the UI from the start?
