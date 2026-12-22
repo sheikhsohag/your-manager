@@ -5,7 +5,7 @@ Master plan: [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md)
 ## উত্তর
 
 - খুব ছোট উত্তর দেবে। শুধু যতটুকু দরকার। লম্বা ব্যাখ্যা, অপশনের তালিকা বা recap না।
-- বাংলায় লিখবে। Code, path, command, identifier থাকবে English-এ।
+- Bengali script-এ লিখবে না। Default English; ইউজার বাংলা বা Banglish-এ লিখলে Banglish-এ উত্তর দেবে। Code, path, command, identifier থাকবে English-এ।
 
 ## Spec ছাড়া কাজ না
 

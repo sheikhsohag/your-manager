@@ -43,7 +43,8 @@ This document collects everything discussed so far in one place: PC/phone monito
 | Pairing crypto | `x25519-dalek` + `chacha20poly1305` (or `ring`) |
 | Money arithmetic | `i64` (in paisa) or `rust_decimal` |
 | Logging / config | `tracing`, `serde` + `toml` |
-| Desktop UI | **Tauri** (React/Svelte + ECharts/uPlot) |
+| Desktop UI | **Tauri 2** + **Svelte 5** + TypeScript + Vite |
+| Charts (PC) | `uPlot` for live graphs, ECharts for history charts |
 | PDF (PC) | `pdf.js` inside Tauri (easy path), or `pdfium-render` |
 | Temperature / fans | LibreHardwareMonitor sidecar (.NET helper exe) |
 | S.M.A.R.T. | `smartctl` (smartmontools) sidecar |
@@ -426,11 +427,11 @@ Each phase ends with a release before the next one starts.
 - Data is fully local. The only outbound traffic is reading the update manifest and running speed tests.
 - Updates never install by themselves; they only send a notification.
 - All plans and specs are written in English (2026-12-22).
+- Desktop UI framework: Svelte 5 inside Tauri, chosen over React because it is lighter in RAM and can compile module UIs to web components (2026-12-22).
 
 ### Still open
 
 1. **PC target:** Windows only, or Linux/Mac too? (This changes the sidecar and service parts.)
-2. **Desktop UI framework:** React or Svelte inside Tauri?
-3. **Mobile API:** REST + WebSocket (`axum`, easy to debug) or gRPC (`tonic`, typed)? Suggestion: start with `axum` + JSON.
-4. **Goal:** personal use, or sell it as a product later? (Affects the relay, licensing and code signing.)
-5. **Language:** Bengali + English in the UI from the start?
+2. **Mobile API:** REST + WebSocket (`axum`, easy to debug) or gRPC (`tonic`, typed)? Suggestion: start with `axum` + JSON.
+3. **Goal:** personal use, or sell it as a product later? (Affects the relay, licensing and code signing.)
+4. **Language:** Bengali + English in the UI from the start?
